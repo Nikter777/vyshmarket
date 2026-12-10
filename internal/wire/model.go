@@ -39,12 +39,12 @@ func ID() string {
 	return hex.EncodeToString(data[:])
 }
 
-type Amount struct {
+type AmountInput struct {
 	Amount int64 `json:"amount"`
 }
 
 type OrderInput struct {
-	Amount
+	AmountInput
 	Description string `json:"description"`
 }
 

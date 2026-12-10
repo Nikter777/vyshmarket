@@ -34,7 +34,7 @@ func (s *Service) balanceHTTP(w http.ResponseWriter, r *http.Request, user strin
 }
 
 func (s *Service) topupHTTP(w http.ResponseWriter, r *http.Request, user string) {
-	var input wire.Amount
+	var input wire.AmountInput
 	if !httpapi.Decode(w, r, &input) {
 		return
 	}

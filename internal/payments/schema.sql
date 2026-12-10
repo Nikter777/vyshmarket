@@ -23,6 +23,6 @@ CREATE TABLE IF NOT EXISTS payment_decisions (
     user_id text NOT NULL,
     amount bigint NOT NULL CHECK (amount > 0),
     reason text NOT NULL CHECK (reason IN ('PAID', 'NO_ACCOUNT', 'INSUFFICIENT_FUNDS')),
-    result_event_id text NOT NULL UNIQUE,
+    result_event_id text NOT NULL UNIQUE REFERENCES outbox(event_id) DEFERRABLE INITIALLY DEFERRED,
     decided_at timestamptz NOT NULL DEFAULT clock_timestamp()
 );
