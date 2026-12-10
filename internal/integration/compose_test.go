@@ -8,6 +8,7 @@ import (
 	"io"
 	"math"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"strings"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	amqp "github.com/rabbitmq/amqp091-go"
 
 	"vyshmarket/internal/bus"
 	"vyshmarket/internal/wire"
@@ -41,6 +43,7 @@ func TestCompose(t *testing.T) {
 	t.Run("delivery_unacked_until_inbox_commit", e.unacknowledged)
 	t.Run("outbox_crash_window_and_duplicate_payment_results", e.replays)
 	t.Run("parallel_debits_and_topups", e.concurrency)
+	t.Run("mandatory_publication_rejects_unroutable_event", e.unroutable)
 }
 
 func (e environment) api(t *testing.T) {
@@ -433,7 +436,7 @@ func (e environment) publish(t *testing.T, queue, id string, value any) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	p, err := bus.OpenPublisher(ctx, e.amqp, queue)
+	p, err := bus.OpenPublisher(ctx, e.brokerAddress(t), queue)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -444,6 +447,44 @@ func (e environment) publish(t *testing.T, queue, id string, value any) {
 	}
 	if err := p.Publish(ctx, bus.Message{ID: id, Body: data}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func (e environment) brokerAddress(t *testing.T) string {
+	t.Helper()
+	address, err := url.Parse(e.amqp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	address.Host = strings.TrimSpace(compose(t, "port", "rabbit", "5672"))
+	return address.String()
+}
+
+func (e environment) unroutable(t *testing.T) {
+	const queue = "integration.unroutable"
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	address := e.brokerAddress(t)
+	publisher, err := bus.OpenPublisher(ctx, address, queue)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer publisher.Close()
+	conn, err := amqp.Dial(address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.CloseDeadline(time.Now().Add(time.Second))
+	ch, err := conn.Channel()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ch.QueueDelete(queue, false, false, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := publisher.Publish(ctx, bus.Message{ID: wire.ID(), Body: []byte("{}")}); err == nil ||
+		!strings.Contains(err.Error(), "unroutable") {
+		t.Fatalf("mandatory publisher accepted an unroutable message: %v", err)
 	}
 }
 
