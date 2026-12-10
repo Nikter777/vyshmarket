@@ -1,0 +1,27 @@
+x-coverage: &coverage
+  build:
+    args:
+      GOFLAGS: "-cover -covermode=atomic -coverpkg=./..."
+  environment:
+    GOCOVERDIR: /coverage
+  volumes:
+    - "${VYSHMARKET_COVER_DIR:-./coverage-data}:/coverage"
+
+services:
+  gateway:
+    <<: *coverage
+    ports: !override
+      - "127.0.0.1::8080"
+  orders:
+    <<: *coverage
+  payments:
+    <<: *coverage
+  orders-db:
+    ports:
+      - "127.0.0.1::5432"
+  payments-db:
+    ports:
+      - "127.0.0.1::5432"
+  rabbit:
+    ports:
+      - "127.0.0.1::5672"

@@ -1,0 +1,41 @@
+name: Checks
+
+on: [push]
+
+permissions:
+  contents: read
+
+jobs:
+  go:
+    name: Go checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - run: |
+          test -z "$(gofmt -l cmd internal)"
+          go vet ./...
+          go build ./...
+          go test ./...
+          go test -race ./...
+          go test -coverpkg=./... -coverprofile=coverage.out ./...
+          go tool cover -func=coverage.out
+
+  compose:
+    name: PostgreSQL and RabbitMQ integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - run: scripts/compose-test.sh
+        env:
+          TEST_POSTMAN: "1"
