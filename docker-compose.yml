@@ -1,0 +1,98 @@
+x-app: &app
+  read_only: true
+  healthcheck:
+    test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+    interval: 2s
+    timeout: 2s
+    retries: 20
+
+x-db: &db
+  image: postgres:17-alpine
+  healthcheck:
+    test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+    interval: 2s
+    timeout: 2s
+    retries: 20
+
+services:
+  gateway:
+    <<: *app
+    build:
+      context: .
+      args: { SERVICE: gateway }
+    environment:
+      ORDERS_URL: http://orders:8080
+      PAYMENTS_URL: http://payments:8080
+    depends_on:
+      orders: { condition: service_healthy }
+      payments: { condition: service_healthy }
+    ports:
+      - "127.0.0.1:${VYSHMARKET_PORT:-8080}:8080"
+
+  orders:
+    <<: *app
+    build:
+      context: .
+      args: { SERVICE: orders }
+    environment:
+      DATABASE_URL: postgres://orders_dev:orders_demo@orders-db:5432/orders?sslmode=disable
+      AMQP_URL: amqp://market_dev:market_demo@rabbit:5672/
+    depends_on:
+      orders-db: { condition: service_healthy }
+    networks: [default, orders-data]
+
+  payments:
+    <<: *app
+    build:
+      context: .
+      args: { SERVICE: payments }
+    environment:
+      DATABASE_URL: postgres://payments_dev:payments_demo@payments-db:5432/payments?sslmode=disable
+      AMQP_URL: amqp://market_dev:market_demo@rabbit:5672/
+    depends_on:
+      payments-db: { condition: service_healthy }
+    networks: [default, payments-data]
+
+  orders-db:
+    <<: *db
+    environment:
+      POSTGRES_DB: orders
+      POSTGRES_USER: orders_dev
+      POSTGRES_PASSWORD: orders_demo
+    volumes:
+      - orders-data:/var/lib/postgresql/data
+    networks: [orders-data]
+
+  payments-db:
+    <<: *db
+    environment:
+      POSTGRES_DB: payments
+      POSTGRES_USER: payments_dev
+      POSTGRES_PASSWORD: payments_demo
+    volumes:
+      - payments-data:/var/lib/postgresql/data
+    networks: [payments-data]
+
+  rabbit:
+    image: rabbitmq:4.2-alpine
+    hostname: rabbit
+    environment:
+      RABBITMQ_DEFAULT_USER: market_dev
+      RABBITMQ_DEFAULT_PASS: market_demo
+      RABBITMQ_MAX_MESSAGE_SIZE: 65536
+    volumes:
+      - rabbit-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 3s
+      timeout: 4s
+      retries: 20
+
+networks:
+  orders-data:
+  payments-data:
+
+volumes:
+  orders-data:
+  payments-data:
+  rabbit-data:
