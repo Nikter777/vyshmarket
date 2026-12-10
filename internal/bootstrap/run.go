@@ -60,7 +60,9 @@ func Run(start func(context.Context) (http.Handler, error)) {
 		ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 8 * time.Second,
 		WriteTimeout: 10 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16 << 10,
 	}
+	stopped := make(chan struct{})
 	go func() {
+		defer close(stopped)
 		<-ctx.Done()
 		shutdown, stop := context.WithTimeout(context.Background(), 6*time.Second)
 		defer stop()
@@ -71,4 +73,5 @@ func Run(start func(context.Context) (http.Handler, error)) {
 		slog.Error("HTTP server", "error", err)
 		os.Exit(1)
 	}
+	<-stopped
 }

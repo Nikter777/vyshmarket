@@ -109,12 +109,7 @@ func (e environment) inboxRestart(t *testing.T) {
 	e.fund(t, "inbox", 100)
 	e.sql(t, e.payments, `
         CREATE FUNCTION integration_block_result() RETURNS trigger LANGUAGE plpgsql AS $$
-        BEGIN
-            IF current_setting('application_name', true) IS DISTINCT FROM 'integration-check' THEN
-                RAISE EXCEPTION 'injected outbox failure';
-            END IF;
-            RETURN NEW;
-        END $$;
+        BEGIN RAISE EXCEPTION 'injected outbox failure'; END $$;
         CREATE TRIGGER integration_block_result BEFORE INSERT ON outbox
         FOR EACH ROW EXECUTE FUNCTION integration_block_result()`)
 	order := e.order(t, "inbox", 35)
